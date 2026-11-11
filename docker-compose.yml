@@ -1,0 +1,13 @@
+services:
+
+  mosquitto:
+    image: eclipse-mosquitto
+    container_name: mosquitto
+    ports:
+      - "1883:1883"
+
+  sms-api:
+    build: .
+    container_name: sms-api
+    ports:
+      - "5000:5000"

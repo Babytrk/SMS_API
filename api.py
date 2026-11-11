@@ -2,15 +2,34 @@ from flask import Flask, request, jsonify
 from datetime import datetime
 from uuid import uuid4
 import os
+import json
+import paho.mqtt.client as mqtt
 
 app = Flask(__name__)
 
-# COLA DE MENSAJES
+# =====================================
+# MQTT
+# =====================================
 
+mqtt_client = mqtt.Client()
+
+mqtt_client.connect(
+    "mosquitto",
+    1883,
+    60
+)
+
+mqtt_client.loop_start()
+
+# =====================================
+# COLA DE MENSAJES
+# =====================================
 
 mensajes_pendientes = []
 
+# =====================================
 # HOME
+# =====================================
 
 @app.route("/", methods=["GET"])
 def home():
@@ -23,7 +42,9 @@ def home():
         ])
     })
 
+# =====================================
 # RECIBIR MENSAJE DESDE POWER AUTOMATE
+# =====================================
 
 @app.route("/enviar_sms", methods=["POST"])
 def enviar_sms():
@@ -41,17 +62,32 @@ def enviar_sms():
             "estado": "PENDIENTE"
         }
 
+        # Guardar en cola
         mensajes_pendientes.append(mensaje)
+
+        # Publicar en MQTT
+        mqtt_payload = {
+            "id": mensaje["id"],
+            "telefono": mensaje["telefono"],
+            "mensaje": mensaje["mensaje"]
+        }
+
+        result = mqtt_client.publish(
+            "maulec/sms/send",
+            json.dumps(mqtt_payload)
+        )
 
         print("\n================================")
         print("NUEVO MENSAJE RECIBIDO")
         print(mensaje)
+        print("MQTT STATUS:", result.rc)
+        print("MQTT PAYLOAD:", json.dumps(mqtt_payload))
         print("================================\n")
 
         return jsonify({
             "success": True,
             "id": mensaje["id"],
-            "mensaje": "SMS agregado a la cola"
+            "mensaje": "SMS agregado a la cola y enviado a MQTT"
         })
 
     except Exception as e:
@@ -63,7 +99,9 @@ def enviar_sms():
             "error": str(e)
         }), 500
 
+# =====================================
 # OBTENER MENSAJES PENDIENTES
+# =====================================
 
 @app.route("/mensajes", methods=["GET"])
 def obtener_mensajes():
@@ -76,7 +114,10 @@ def obtener_mensajes():
 
     return jsonify(pendientes)
 
+# =====================================
 # CONFIRMAR ENVIO
+# =====================================
+
 @app.route("/confirmar", methods=["POST"])
 def confirmar():
 
@@ -111,14 +152,18 @@ def confirmar():
             "error": str(e)
         }), 500
 
+# =====================================
 # VER TODOS LOS MENSAJES
+# =====================================
 
 @app.route("/mensajes_todos", methods=["GET"])
 def mensajes_todos():
 
     return jsonify(mensajes_pendientes)
 
+# =====================================
 # LIMPIAR COLA
+# =====================================
 
 @app.route("/limpiar", methods=["POST"])
 def limpiar():
@@ -130,7 +175,9 @@ def limpiar():
         "mensaje": "Cola limpiada"
     })
 
+# =====================================
 # ESTADISTICAS
+# =====================================
 
 @app.route("/estadisticas", methods=["GET"])
 def estadisticas():
@@ -150,7 +197,33 @@ def estadisticas():
         "pendientes": pendientes,
         "enviados": enviados
     })
+
+# =====================================
+# PRUEBA MQTT
+# =====================================
+
+@app.route("/mqtt_test", methods=["GET"])
+def mqtt_test():
+
+    payload = {
+        "telefono": "2221234567",
+        "mensaje": "Mensaje de prueba MQTT"
+    }
+
+    result = mqtt_client.publish(
+        "maulec/sms/send",
+        json.dumps(payload)
+    )
+
+    return jsonify({
+        "success": True,
+        "mqtt_status": result.rc
+    })
+
+# =====================================
 # INICIO
+# =====================================
+
 if __name__ == "__main__":
 
     print("==============================")
